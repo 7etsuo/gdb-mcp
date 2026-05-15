@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# tools/gdb-mcp
+# Convenience wrapper for the project-local GDB/MI MCP server.
+#
+# Default behavior (what you usually want):
+#   ./tools/gdb-mcp                 → Starts with TUI on port 9090 (SSE)
+#
+# Other modes:
+#   ./tools/gdb-mcp --stdio         → Normal stdio mode (for regular Grok Build use)
+#   ./tools/gdb-mcp --port 1234     → Custom port (still with TUI)
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BINARY="$SCRIPT_DIR/mcp-server-gdb/target/release/mcp-server-gdb"
+
+if [[ ! -x "$BINARY" ]]; then
+    echo "Error: mcp-server-gdb binary not found at $BINARY"
+    echo "Build it first with:"
+    echo "  cd tools/mcp-server-gdb && cargo build --release"
+    exit 1
+fi
+
+# Default: TUI + SSE on port 9090 (avoids nginx on 8080)
+if [[ $# -eq 0 ]]; then
+    exec env SERVER_PORT=9090 "$BINARY" sse --enable-tui
+fi
+
+# Handle --stdio for normal daily use
+if [[ "$1" == "--stdio" ]]; then
+    shift
+    exec "$BINARY" stdio "$@"
+fi
+
+# Handle custom port while keeping TUI
+if [[ "$1" == "--port" ]]; then
+    PORT="$2"
+    shift 2
+    exec env SERVER_PORT="$PORT" "$BINARY" sse --enable-tui "$@"
+fi
+
+# Pass everything else through (advanced usage)
+exec "$BINARY" "$@"
+
